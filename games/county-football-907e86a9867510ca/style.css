@@ -18,7 +18,7 @@ header .glass{font-size:.9em}
 main{display:flex;flex:1;min-height:0;flex-direction:column;padding:var(--gap) 4%;gap:var(--gap);justify-content:space-evenly}
 .art,.grounds{width:100%;background:#274b3b center/cover;border-radius:13px;aspect-ratio:2.5;min-height:0}
 .camp,.grounds{background-image:url(camp.webp);aspect-ratio:2.3}
-.talk{background-image:url(talk.webp)}.save{background-image:url(save.webp)}.crowd{background-image:url(crowd.webp)}
+.talk{background-image:url(talk.webp)}.art.save{background-image:url(save.webp)}.crowd{background-image:url(crowd.webp)}
 .cover{flex:1;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(180deg,#040e0e7a,transparent 27%,transparent 47%,#041410a8 70%,#041410 100%),url(hero.webp) 58% top/auto 84% no-repeat,#041410;padding:5% 6% 3%}
 .mast{font-size:.85em;letter-spacing:2px}.mast b{border-left:3px solid var(--gold);padding-left:9px}
 .headline{text-shadow:0 3px 23px #0009;margin-top:auto;margin-bottom:4dvh}
@@ -72,3 +72,4 @@ table{width:100%;font-size:.9em;border-collapse:collapse;text-align:center}td,th
  :root{font-size:13px;--gap:6px}header{padding:4px 3%}.crest{width:38px;height:40px}.dispatch small{font-size:11px}.dispatch .notice{padding:7px 10px}.go{min-height:39px}.fixture .duel{margin:6px 0}.ticker button{min-height:30px}.grounds{min-height:88px}.pin{min-height:30px;padding:5px 9px}nav svg{width:18px}.jersey i{height:18px;font-size:11px}.jersey{line-height:1.12}.prep{gap:4px}.prep select{min-height:34px}.brief div{margin:0}.event{gap:6px}.orders{padding:6px 9px}.orders h3{margin:3px}.art{max-height:17dvh}.sheet{padding:7px 12px}.sheet .line{padding:3px 0}.rating{font-size:12px}.intro p{font-size:12px}.cover{background-size:auto,cover,auto}.season .sheet{font-size:13px}
 }
 @media(max-height:525px){#app{height:550px;min-height:550px}body{display:block}#app{margin:auto}}
+.event .art{flex:0 1 auto;align-self:center;height:min(36vw,17dvh,185px);aspect-ratio:auto}

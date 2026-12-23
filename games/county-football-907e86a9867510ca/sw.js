@@ -1,4 +1,4 @@
-const CACHE="G224-county-football-v1.1.0"
+const CACHE="G224-county-football-v1.1.0-r2"
 const files=["./","index.html","manifest.webmanifest","icon.svg","style.css","data.js","engine.js","events.js","ui.js","hero.webp","camp.webp","crowd.webp","save.webp","talk.webp"]
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(files)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(a=>Promise.all(a.filter(x=>x.startsWith("G224-county-football-")&&x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim())))
