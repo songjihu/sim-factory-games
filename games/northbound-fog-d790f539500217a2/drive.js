@@ -291,7 +291,7 @@ function start(canvas,o={}){
  const c=canvas.getContext('2d',{alpha:false}),{rect:R,oval:E,line:L,path:P,grad:G}=tools(c);
  const {i=0,seed=1,route=[],weather=0,endless=false}=o,hp=clamp(o.hp||8,1,99);
  const base=route.reduce((s,v)=>Math.imul(s^v,16777619),(seed|0)^Math.imul(i+31,16987));
- const rand=n=>hash((base+Math.imul(n,23237))|0),p1=rand(0)*TAU,p2=rand(1)*TAU;
+ const rand=n=>hash((base+Math.imul(n,23237))|0);
  const level=s=>endless?min(11,floor(s/500)):floor(i/8);
  const zoneOf=s=>endless?floor(s/500)%12:floor(i/8);
  // Five uninterrupted stretches. Each has a different driving objective and traffic.
@@ -351,7 +351,59 @@ function start(canvas,o={}){
  let flashing=0,shake=0,hard=0,side=0,fx=[],lastHud=-1,steer=0,frontier=0,count=0,drag=null,prevSafe=-1;
  const keys={left:false,right:false,brake:false,boost:false};
  const sound=name=>o.onSound?.(name);
- const curve=d=>(sin(d*.019+p1)*.66+sin(d*.037+p2)*.34)*(.8+level(s)*.024);
+ // A fixed alignment in metres. Each arc has a linear rise in curvature,
+ // a constant-radius middle and a linear run-out. Never place two arcs within view.
+ const alignment=[];
+ let cursor=355+Math.floor(rand(70901)*65),arcIndex=0;
+ function extendTrack(until){
+  while(cursor<until&&cursor+300<segment){
+   const n=arcIndex++*7+71000;
+   const length=205+Math.floor(rand(n)*50), ramp=length*.28;
+   const turn=(rand(n+1)<.5?-1:1)*(.075+rand(n+2)*.024);
+   alignment.push({start:cursor,end:cursor+length,length,ramp,turn});
+   cursor+=length+395+Math.floor(rand(n+3)*166);
+  }
+  while(alignment.length&&alignment[0].end<s-35)alignment.shift();
+ }
+ // Integrate the piecewise-linear curvature twice in the local tangent frame.
+ // The small-angle approximation stays below 0.1 rad over the entire visible arc.
+ function roadView(distance,flat){
+  if(flat)return null;
+  extendTrack(distance+290);
+  const arc=alignment.find(a=>a.end>distance&&a.start<distance+240);
+  if(!arc)return null;
+  const {start,length:L,ramp:r,turn}=arc;
+  const k=turn/(L-r);
+  const h=v=>v>0?v*v:0;
+  const c=v=>v>0?v*v*v:0;
+  function slope(u){
+   if(u<=0)return 0;
+   if(u>=L)return turn;
+   return k*(h(u)-h(u-r)-h(u-L+r))/(2*r);
+  }
+  function position(u){
+   if(u<=0)return 0;
+   if(u>=L)return turn*(u-L*.5);
+   return k*(c(u)-c(u-r)-c(u-L+r))/(6*r);
+  }
+  const u=distance-start,zero=position(u),heading=slope(u);
+  const last=position(u+240)-zero-240*heading,exit=slope(u+240)-heading;
+  return z=>z<=0?0:z>240?last+exit*(z-240):position(u+z)-zero-heading*z;
+ }
+ let straight=!!o.straight,follow=0,pan=0;
+ function setStraight(value){
+  straight=!!value;follow=x;pan=straight?0:x*.30;
+  lane=min(W*(straight?.28:.322),H*.305);
+  if(!dead)paint()
+ }
+ function camera(){
+  const offset=roadView(s,straight);
+  return function project(z){
+   const d=16/(16+z),w=lane*d;
+   return {x:W*.5+((offset?offset(z)/3.6:0)-pan)*w,y:hz+(Y-hz)*d,w};
+  }
+ }
+
  const info=()=>({speed:Math.round(speed*3.6),progress:endless?(s%500)/500:min(1,s/segment),charge,turbo,bursts,points,taskLabel:cup?target():"",clock:t,hits,oil,parts,near,shield:armor+Number(shield),task:tour?{name:goals[job(s)],count:counters[job(s)],index:section(s)+1,stages}:null,distance:floor(s),zone:zoneOf(s)});
  function addRow(){
   const j=count++,r=k=>rand(70+j*23+k),lvl=level(frontier);
@@ -372,7 +424,7 @@ function start(canvas,o={}){
    if(kind===4)type=k?'car':'blue';
    if(kind===1)type=k?'barrier':'rocks';
    const mobile=['truck','car','bus','blue'].includes(type);
-   objects.push({at:frontier,line,type,mobile,ratio:mobile?.68+r(7+k)*.15:1,phase:r(10+k)*6.28,amplitude:mobile?.055+lvl*.007:0});
+   objects.push({at:frontier,line,type,mobile,ratio:mobile?.68+r(7+k)*.15:1,phase:r(10+k)*6.28,amplitude:mobile?.028+lvl*.002:0});
   });
   if(cup){
    const m=eventAt(frontier),gate=j%([3,5,4,3,0][m]||1)===0&&m!==4;
@@ -391,7 +443,10 @@ function start(canvas,o={}){
   }
   if(loot)objects.push({at:frontier,line:want,type:loot,loot:true,ratio:1,amplitude:0,phase:0});
  }
+ const scenery=zones.map(v=>v[6].split(' '));
+ let outgoing=null;
  function sky(z){
+  outgoing=endless&&scene!==-1&&scene!==z?back:null;
   scene=z;
   if(!grain){
    const sheet=surface(256,256),gc=sheet.getContext('2d');
@@ -407,7 +462,7 @@ function start(canvas,o={}){
   const b=back.getContext('2d'),{rect:r,oval:e,line:l,grad:g}=tools(b);
   b.scale(dpr,dpr);
   const rain=weather===2,snow=z===8,sea=z>=10,dusk=z===4||z===9||z===11,F=(k)=>hash(k*76543+z*4937+seed);
-  const sx=w*((z%2?.62:.36)+(F(51)-.5)*.13),sy=hz*(.61+.09*F(8)),sr=min(hz*.21,W*.116);
+  const sx=w*(endless?.39:(z%2?.62:.36)+(F(51)-.5)*.13),sy=hz*(endless?.66:.61+.09*F(8)),sr=min(hz*.21,W*.116);
   const cloud=rain?'#b5c9c4':dusk?'#ffd696':'#fff3c9';
   r(0,0,w,h,g(0,h,rain?'#345965':dusk?'#495f6e':top,rain?'#88a6a7':dusk?'#e88e57':'#aac9b3',rain?'#e3d6b2':dusk?'#ffbe73':bottom));
   const glow=b.createRadialGradient(sx,sy,0,sx,sy,W*.57);
@@ -487,23 +542,27 @@ function start(canvas,o={}){
   const w=Math.round(W*dpr),h=Math.round(H*dpr);
   if(canvas.width===w&&canvas.height===h&&lane)return false;
   canvas.width=w;canvas.height=h;
-  c.setTransform(dpr,0,0,dpr,0,0);hz=H*.335;Y=H*.9;lane=min(W*.368,H*.316);scene=-1;return true;
+  c.setTransform(dpr,0,0,dpr,0,0);hz=H*.335;Y=H*.9;lane=min(W*(straight?.28:.322),H*.305);scene=-1;return true;
  }
- function carX(e){return e.line+e.amplitude*sin(s*.056+e.phase)}
+ function carX(e){return e.line+e.amplitude*sin(s*.021+e.phase)}
  function paint(){
   const zone=zoneOf(s);if(zone!==scene)sky(zone);
-  const palette=zones[zone],props=palette[6].split(' '),roadStart=curve(s),roadMid=curve(s+53),far=curve(s+103);
-  const cx=W*.5;
-  function project(z){
-   const d=16/(16+z),r=z/(z+29);
-   const drift=(roadStart*.98*(1-r)+roadMid*.72*r+far*.17*r*r)*r*r;
-   return {x:cx+W*drift-x*lane*.43*d,y:hz+(Y-hz)*d,w:lane*d};
-  }
-  const player=cx+x*lane*.57;
+  const palette=zones[zone],prevZone=(zone+11)%12;
+  const mix=outgoing?clamp((s%500)/64,0,1):1;
+  const fade=mix*mix*(3-2*mix);
+  if(fade===1)outgoing=null;
+  const cx=W*.5,project=camera();
+  const player=cx+(x-pan)*lane;
   c.save();
 
-  R(-6,-6,W+12,H+12,palette[4]);
-  c.drawImage(back,-W*.24-W*(roadStart*.07+roadMid*.075),-2,W*1.48,hz+10);
+  R(-6,-6,W+12,H+12,outgoing?zones[prevZone][4]:palette[4]);
+  if(outgoing){
+   c.drawImage(outgoing,-W*.24,-2,W*1.48,hz+10);
+   c.globalAlpha=fade;
+   R(-6,hz,W+12,H-hz+6,palette[4]);
+  }
+  c.drawImage(back,-W*.24,-2,W*1.48,hz+10);
+  c.globalAlpha=1;
   const strip=(a,b,lo,hi,col)=>{
    c.beginPath();c.moveTo(a.x+lo*a.w,a.y);c.lineTo(b.x+lo*b.w,b.y);c.lineTo(b.x+hi*b.w,b.y);c.lineTo(a.x+hi*a.w,a.y);c.closePath();c.fillStyle=col;c.fill();
   };
@@ -515,13 +574,16 @@ function start(canvas,o={}){
    c.beginPath();c.moveTo(xx-ff,yy-fl);c.quadraticCurveTo(xx-ff*.3,yy-ff*.2,xx,yy+ff*.3);c.quadraticCurveTo(xx+ff*.3,yy-ff*.2,xx+ff,yy-fl);c.strokeStyle='#273f3e9c';c.lineWidth=max(.8,ff*.27);c.stroke();
   }
   const horizon=project(5600);
-  if(zone>=10){
+  const sea=(zone>=10?fade:0)+(prevZone>=10?1-fade:0);
+  if(sea>0){
+   c.globalAlpha=sea;
    R(-6,hz,W+12,H-hz+6,G(hz,H,'#78ada8','#4c8c8a','#347476'));
    for(let k=0;k<70;k++){
     const p=rand(190+k);let xx=(rand(k+170)*W+t*6)%W,yy=hz+(H-hz)*p*p;
     L(xx,yy,xx+5+p*22,yy, k%2?'#fce4a250':'#cee5c348',1+p);
    }
   }
+  c.globalAlpha=1;
   const edges=[];
   for(let z=-5;z<580;z+=z<20?.8:z<60?2:z<160?5:20)edges.push(project(z));
   edges.push(project(1200),horizon);
@@ -530,14 +592,15 @@ function start(canvas,o={}){
    for(let j=edges.length-1;j>=0;j--){const p=edges[j];c.lineTo(p.x+p.w*hi,p.y)}
    c.closePath();c.fillStyle=col;c.fill();
   }
-  if(zone>=10){
+  if(sea>0){
+   c.globalAlpha=sea;
    c.beginPath();c.moveTo(-5,H+4);for(const p of edges)c.lineTo(p.x+p.w*1.8,p.y);c.lineTo(-5,horizon.y);c.fillStyle='#929d62';c.fill();
-   ribbon(1.58,1.89,'#948f62');
+   ribbon(1.58,1.89,'#948f62');c.globalAlpha=1;
   }else{
    for(let k=Math.floor((s-12)/14);k*14-s<210;k++){
     const z=k*14-s;if(z+7< -4)continue;
     let a=project(max(-5,z)),b=project(z+7);
-    c.globalAlpha=clamp((210-z)/110,0,.64);
+    c.globalAlpha=clamp((210-z)/110,0,.64)*fade;
     R(-1,b.y,W+2,a.y-b.y,palette[5]);
    }
    c.globalAlpha=1;
@@ -607,6 +670,7 @@ function start(canvas,o={}){
 
   // Thin telegraph line running along only selected sectors, with a hanging catenary.
   if([0,1,2,4,7,9].includes(zone)){
+   if(endless)c.globalAlpha=min(1,(s%500)/28,(500-s%500)/28);
    const delta=24,u0=floor((s-4)/delta),q=zone%2?-1:1;
    for(let j=u0+8;j>=u0;j--){
     const z=j*delta-s,a=project(max(-8,z)),b=project(z+delta);
@@ -619,10 +683,13 @@ function start(canvas,o={}){
     if(ax> -a.w*1.3&&ax<W+a.w*1.3)c.drawImage(sprite('pole'),ax-a.w*1.125,a.y-a.w*2.335,a.w*2.25,a.w*2.4)
    }
   }
+  c.globalAlpha=1;
   const sprites=[];
   for(let k=floor((s-4)/6);k<(s+215)/6;k++)for(const side of [-1,1]){
+   const zone=zoneOf(max(0,k*6)),props=scenery[zone];
    const f=rand(k*37+21+side),z=k*6-s+(side===1?2:0)+rand(k+side*33)*1.8;
-   let type=k%5===0?'post':k%8===2&&abs(curve(s+z))>.4?(curve(s+z)>0?'chev':'chevL'):props[floor(f*props.length)];
+   const bend=!straight&&k%7===2&&alignment.find(a=>s+z>=a.start-30&&s+z<=a.end-45);
+   let type=bend&&side*bend.turn<0?(bend.turn>0?'chev':'chevL'):k%5===0?'post':props[floor(f*props.length)];
    const r=rand(k*624+side*372),coast=zone>=10;
    if(type==='pole')type=zone===8?'snow':zone===6||zone===4?'brush':zone===2?'stone':'bush';
    const big=['house','mill','stack','tower'].includes(type);
@@ -744,7 +811,7 @@ function start(canvas,o={}){
   }
 
   E(player,Y-2,width*.48,width*.112,'#0b20219c');E(player,Y-2,width*.38,width*.075,'#0e2a2ccd');
-  c.save();c.translate(player,Y+sin(t*11)*.42);c.rotate(steer*.046+sin(t*21)*shake*.034);
+  c.save();c.translate(player,Y);c.rotate(steer*.028+sin(t*21)*shake*.021);
   if(side>0||keys.brake||shake>.24){
    for(let j=0;j<11;j++){
     let u=(t*1.9+rand(j+1001))%1,sign=j%2?1:-1;
@@ -780,7 +847,7 @@ function start(canvas,o={}){
 
 
 
- function popup(text,color){fx.push({time:t,text,x:W*.5+x*lane*.57,color})}
+ function popup(text,color){fx.push({time:t,text,x:W*.5+(x-pan)*lane,color})}
  function hit(){
   streak=chain=0;turbo=0;if(hard>0)return;impacts++;
   if(armor){armor--;wardFx=1;shake=.42;hard=.88;popup('护板抵挡','#a6fff2');sound('near');return}
@@ -801,13 +868,15 @@ function start(canvas,o={}){
   const desired=drag?clamp((drag.goal-x)*7.4,-3.0,3.0):key*(2.43+lvl*.032+(turbo?.35:0));
   steer+=((desired/2.2)-steer)*(1-Math.exp(-10*dt));
   vx+=(desired-vx)*(1-Math.exp(-dt*(weather===2?10:13.6)));
-  const drift=curve(s)*speed*.0075;
-  x+=dt*(vx-drift);
+  // Lane-relative steering. The road follows the turn, the driver changes lanes.
+  x+=dt*vx;
   if(abs(x)>1.245){
    side+=dt;speed=max(8.5,speed-6*dt);shake=max(shake,.15);
    if(side>.93){hit();side=0;x=Math.sign(x)*1.08;vx=0}
   }else side=0;
   x=clamp(x,-1.33,1.33);
+  follow+=(x-follow)*(1-Math.exp(-dt*13));
+  pan=straight?0:pan+(.30*follow-pan)*(1-Math.exp(-dt*13));
   s=min(segment,s+speed*dt);
   while(frontier<s+330&&frontier<segment-18)addRow();
   let crossed=-1,dirty=false;
@@ -894,7 +963,7 @@ function start(canvas,o={}){
  resize();observer.observe(canvas);
  while(frontier<320)addRow();
  paint();o.onHud?.(info());frame=requestAnimationFrame(tick);
- return {control,pause,destroy};
+ return {control,pause,destroy,setStraight};
 }
 globalThis.Drive={start,course};
 })();

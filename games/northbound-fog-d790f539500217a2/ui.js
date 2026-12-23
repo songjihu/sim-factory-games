@@ -178,18 +178,22 @@ function play(op,a){
  close();persist();if(S.stage==='driving')race(false);else render();return true
 }
 
+let straight=get(K+'.straight')==='1';
+function cameraButton(){
+ return btn('camera',straight?'路线 · 全程直道　切换缓弯':'路线 · 平缓长弯　切换直道',driver?'wide soft':'')
+}
 function settings(){
- panel('行车菜单','<div class="menulist">'+(S&&!home?btn('journal',ico('book')+'旅途手记')+btn('home',ico('map')+'返回封面'):'')+btn('sound',ico(muted?'off':'sound')+(muted?'开启音效':'关闭音效'))+btn('length',get(K+'.short')==='1'?'远行里程 · 短途　切换长途':'远行里程 · 长途　切换短途')+btn('export','导出存档','',!S)+(get(K+'.before1.1')?btn('prior','导出升级前的旧档'):'')+btn('import','导入存档')+(S?btn('reset','重新出发','danger'):'')+'</div><p class="small">'+(memory?'无法写入本地，请及时导出。':'自动保存至当前设备和浏览器。')+'主备入口不互通，切换前导出，在新入口导入。驾车中途退出会从本段起点重开。</p><footer>雾线以北　·　v1.2.0</footer>')
+ panel('行车菜单','<div class="menulist">'+(S&&!home?btn('journal',ico('book')+'旅途手记')+btn('home',ico('map')+'返回封面'):'')+btn('sound',ico(muted?'off':'sound')+(muted?'开启音效':'关闭音效'))+cameraButton()+btn('length',get(K+'.short')==='1'?'远行里程 · 短途　切换长途':'远行里程 · 长途　切换短途')+btn('export','导出存档','',!S)+(get(K+'.before1.1')?btn('prior','导出升级前的旧档'):'')+btn('import','导入存档')+(S?btn('reset','重新出发','danger'):'')+'</div><p class="small">'+(memory?'无法写入本地，请及时导出。':'自动保存至当前设备和浏览器。')+'主备入口不互通，切换前导出，在新入口导入。驾车中途退出会从本段起点重开。</p><footer>雾线以北　·　v1.2.1</footer>')
 }
 function guide(){
- panel('公路手册','<h3>驾驶房车</h3><p>按住左右键转向，或在路面左右拖动。无尽模式每 3 件修 1 点，每 4 油得一层护盾，最多一层。遇到急弯和车流，按住刹车减速。电脑可用方向键或 A、D 转向，空格刹车。撞击会伤车，贴近擦过可累计险避。单段车损不超过 2 得一星，无损再得一星，拾取两件补给或险避两次再得一星。</p><h3>加速与拉力赛</h3><p>蓄满后点加速，或按 W、Shift、↑，冲刺 3.2 秒。刹车立即中断。险避和拾取会补能。拉力赛每站六场，可任意选。完赛一星，达标两星，达标且零碰撞三星。连续四次得分补盾，捡扳手修车。星星和最快时间单独保存在此浏览器，远行导出不包含赛事成绩。</p><h3>远行</h3><p>直接上路。长途首段练习，第二段有三组任务，往后每段五组。捡到两个同类油桶或扳手可加盾，收电讯加记录，接邮件加人情。看见 60 标志，提前刹车并压过标志，成功两次加余时。任务错过也能继续。选项里可换成短途，下一段生效。</p><h3>随车背包</h3><p>停车后自动搭配免额外油耗的物资，点一下装入或卸下。超过免耗载重后每 3 kg 多耗 1 油，不足 3 kg 也按 3 kg 算。上限 14 kg。需要维修时可用车上 1 零件换 3 车况。每三段消耗 1 余时，缺油可花 3 余时呼救。</p><h3>白灯渡口</h3><p>车况或余时归零，旅程就会中断。单段碰撞损耗达到 5 会因拖车再扣 2 余时。每到一座中继站，旋转导线点亮所有接头。北段第 7 至 10 章接通四灯，人情达到 185 且记录达到 190，有机会带全队一起过海。</p>'+btn('close','记住了','primary wide'))
+ panel('公路手册','<h3>驾驶房车</h3><p>房车沿车道过弯，左右键只控制换道。在暂停菜单或封面选项里可以切换全程直道，镜头固定，车道、障碍和计分规则保持一致。</p><p>按住左右键转向，或在路面左右拖动。无尽模式每 3 件修 1 点，每 4 油得一层护盾，最多一层。遇到急弯和车流，按住刹车减速。电脑可用方向键或 A、D 转向，空格刹车。撞击会伤车，贴近擦过可累计险避。单段车损不超过 2 得一星，无损再得一星，拾取两件补给或险避两次再得一星。</p><h3>加速与拉力赛</h3><p>蓄满后点加速，或按 W、Shift、↑，冲刺 3.2 秒。刹车立即中断。险避和拾取会补能。拉力赛每站六场，可任意选。完赛一星，达标两星，达标且零碰撞三星。连续四次得分补盾，捡扳手修车。星星和最快时间单独保存在此浏览器，远行导出不包含赛事成绩。</p><h3>远行</h3><p>直接上路。长途首段练习，第二段有三组任务，往后每段五组。捡到两个同类油桶或扳手可加盾，收电讯加记录，接邮件加人情。看见 60 标志，提前刹车并压过标志，成功两次加余时。任务错过也能继续。选项里可换成短途，下一段生效。</p><h3>随车背包</h3><p>停车后自动搭配免额外油耗的物资，点一下装入或卸下。超过免耗载重后每 3 kg 多耗 1 油，不足 3 kg 也按 3 kg 算。上限 14 kg。需要维修时可用车上 1 零件换 3 车况。每三段消耗 1 余时，缺油可花 3 余时呼救。</p><h3>白灯渡口</h3><p>车况或余时归零，旅程就会中断。单段碰撞损耗达到 5 会因拖车再扣 2 余时。每到一座中继站，旋转导线点亮所有接头。北段第 7 至 10 章接通四灯，人情达到 185 且记录达到 190，有机会带全队一起过海。</p>'+btn('close','记住了','primary wide'))
 }
 function journal(){
  panel('旅途手记','<p>已驶过 '+((S.odo||0)/1000).toFixed(1)+' 公里　险避 '+(S.near||0)+' 次<br>驾驶星章 '+(S.stars||[]).reduce((a,b)=>a+b,0)+' / 288　人情 '+S.trust+'　电台记录 '+S.signal+'　修车 '+S.repairs+' 次</p>'+lamps()+'<div class="roadlist">'+regions.map((z,i)=>'<div class="'+(zone(S)===i?'now':zone(S)>i?'passed':'')+'">'+pad(i+1)+'　'+z+'</div>').join('')+'</div><h3>一路上的人</h3>'+(S.choices.map((a,i)=>{let e=Fog.stories[i];return '<details><summary>'+pad(i+1)+'　'+e.title+' · '+e.who+'</summary><p>'+e.choices[a][0]+'。'+e.choices[a][1]+'</p></details>'}).reverse().join('')||'<p>旅程刚刚开始。沿路收到的回音会留在这里。</p>'))
 }
 function pause(){
  if(!driver||paused||conflict)return;driver.pause(true);paused=true;
- panel('靠边停车','<p>点加速或按 W 冲刺，刹车中断。险避和拾取能加快蓄能。'+(event?event.help:arcade?'无尽模式每捡 3 件修 1 点车况，每捡 4 油获得一层护盾。':S.direct&&S.expedition?'每组完成两次可领奖励。限速区要减到 60 以下再压过标志。错过任务仍能继续。':'')+'</p>'+btn('unpause','继续驾驶','primary wide')+btn('quit',event?'退出本场，返回赛程':arcade?'结束挑战，返回封面':'返回封面，下次从本段起点开始','wide soft'),true)
+ panel('靠边停车','<p>点加速或按 W 冲刺，刹车中断。险避和拾取能加快蓄能。'+(event?event.help:arcade?'无尽模式每捡 3 件修 1 点车况，每捡 4 油获得一层护盾。':S.direct&&S.expedition?'每组完成两次可领奖励。限速区要减到 60 以下再压过标志。错过任务仍能继续。':'')+'</p>'+cameraButton()+btn('unpause','继续驾驶','primary wide')+btn('quit',event?'退出本场，返回赛程':arcade?'结束挑战，返回封面':'返回封面，下次从本段起点开始','wide soft'),true)
 }
 function destroy(){driver?.destroy();driver=null;paused=false}
 function complete(run){
@@ -212,7 +216,7 @@ function race(endless,trial=null){
  const health=life.querySelector('b'),battery=life.querySelector('i'),guard=life.querySelector('em'),tally=loot.querySelectorAll('b'),near=loot.querySelector('span');
  const fill=boost.querySelector('em'),cap=boost.querySelector('b');
  let nt,warned=false;function flash(t){jump.textContent=t;jump.classList.add('flash');clearTimeout(nt);nt=setTimeout(()=>jump.classList.remove('flash'),1550)}
- const io={seed:event?event.seed:endless?rand():S.seed,i:event?event.z*8:endless?0:S.i,weather:event?event.weather:endless?0:weather(S),route:event||endless?[]:S.route,endless,hp,cup:event,expedition:!event&&!endless&&S.direct&&S.expedition,armor:!event&&!endless&&S.direct?S.up[1]:0,
+ const io={straight,seed:event?event.seed:endless?rand():S.seed,i:event?event.z*8:endless?0:S.i,weather:event?event.weather:endless?0:weather(S),route:event||endless?[]:S.route,endless,hp,cup:event,expedition:!event&&!endless&&S.direct&&S.expedition,armor:!event&&!endless&&S.direct?S.up[1]:0,
  onFinish:run=>{clearTimeout(nt);complete(run)},
  onHud:x=>{
   if(!endless&&!event&&!warned&&x.hits>=5){warned=true;flash('拖车耽搁　余时 −2')}
@@ -262,6 +266,12 @@ function action(k){
  case 'again':begin();break;
  case 'reset':ask('重新出发','当前存档会被替换。要保留这段旅程，请先导出。','again','重新出发');break;
  case 'resume':home=false;render();break;
+ case 'camera':{
+ straight=!straight;put(K+'.straight',straight?'1':'0');
+ if(driver)driver.setStraight(straight);
+ const b=modal.querySelector('[data-a="camera"]');
+ if(b){b.outerHTML=cameraButton();modal.querySelector('[data-a="camera"]').focus({preventScroll:true})}
+ break}
  case 'length':put(K+'.short',get(K+'.short')==='1'?'0':'1');settings();break;
  case 'rewind':S=Fog.replay(S.seed,S.log.slice(0,S.checkpoint));persist();render();break;
  case 'cup':cupBoard();break;
