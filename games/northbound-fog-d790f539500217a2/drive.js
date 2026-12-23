@@ -99,6 +99,21 @@ function sprite(id){
   P('M-47-34L-30-84L5-52L-4-9Z M29-44L59-71L94-33L73-14Z','#8e876a');
   P('M-65-8L-36-44L-8-16L4-36L37-6Z','#484d43');
   R(49,-90,9,82,INK);P('M20-76L54-134L88-76Z','#ffba47',DEEP,5);R(51,-118,6,23,DEEP);E(54,-85,4,4,DEEP);
+ }else if(['letter','radio','limit'].includes(id)){
+  const rim=id==='letter'?'#9a5425':id==='radio'?'#245c8c':'#b4361a';
+  E(0,-91,98,98,'#fff6bc77');E(0,-91,84,84,rim);E(0,-91,72,72,'#fff5d4');
+  if(id==='limit'){
+   c.fillStyle=DEEP;c.font='bold 91px Arial';c.textAlign='center';c.fillText('60',0,-58);
+  }else if(id==='letter'){
+   R(-56,-129,112,78,rim,8);R(-49,-122,98,64,'#f8be59',5);
+   P('M-50-120L0-80L50-120M-48-62L-13-92M48-62L13-92',null,rim,7);
+  }else{
+   R(-52,-111,104,65,rim,8);L(-40,-110,32,-146,rim,8);R(-42,-100,84,13,CREAM,4);
+   for(let j=0;j<5;j++)L(-39+j*8,-75,-39+j*8,-58,CREAM,4);
+   E(26,-67,12,12,'#ffd968');
+  }
+  P('M-22-13H22L0 0Z',rim);
+
  }else if(id==='oil'||id==='parts'){
   const fuel=id==='oil',a=fuel?'#ff8130':'#3bafa0',b=fuel?'#b73b1d':'#186164';
   E(0,-91,97,97,'#fff6bc77');E(0,-91,83,83,b);E(0,-91,76,76,'#fff1bd');
@@ -250,18 +265,36 @@ function start(canvas,o={}){
  const rand=n=>hash((base+Math.imul(n,23237))|0),p1=rand(0)*TAU,p2=rand(1)*TAU;
  const level=s=>endless?min(11,floor(s/500)):floor(i/8);
  const zoneOf=s=>endless?floor(s/500)%12:floor(i/8);
- const segment=endless?Infinity:Math.round(409+level(0)*19+rand(2)*39+min(35,route.length));
+ // Five uninterrupted stretches. Each has a different driving objective and traffic.
+ const tour=!!o.expedition&&!endless, stages=i===0?1:i===1?3:5;
+ const order=[0,1,2,3,4];
+ for(let j=4;i>0&&j>0;j--){let k=floor(rand(857+j)*(j+1));[order[j],order[k]]=[order[k],order[j]]}
+ const segment=endless?Infinity:tour?stages*(540+floor(i/8)*11+floor(rand(2)*45)):Math.round(409+level(0)*19+rand(2)*39+min(35,route.length));
+ const section=d=>min(stages-1,floor(d/segment*stages)),job=d=>tour?order[section(d)]:-1;
+ const goals=['捡油桶','捡扳手','收电讯','限速 60','接邮件'],items=['oil','parts','radio','limit','letter'];
+ const counters=[0,0,0,0,0],rows=[0,0,0,0,0];
+ let medals=0,armor=o.armor||0;
+ function award(e){
+  let k=job(e.at);if(k<0||e.type!==items[k]||counters[k]>=2)return;
+  if(++counters[k]===2){
+   medals|=1<<k;
+   if(k<2){if(shield)armor++;else shield=true}
+   wardFx=1;
+   popup(['油桶齐 · 获得护盾','工具齐 · 获得护盾','电讯齐 · 记录 +2','安全通过 · 余时 +1','交邮成功 · 人情 +2'][k],'#a8ffdc');
+  }
+ }
  let W=0,H=0,hz=0,Y=0,lane=0,dpr=1,scene=-1,back=null,objects=[],grain;
  let s=0,x=0,vx=0,speed=14.5,hits=0,near=0,oil=0,parts=0,shield=false,wardFx=0,t=0,last=0,frame=0,paused=false,dead=false;
  let flashing=0,shake=0,hard=0,side=0,fx=[],lastHud=-1,steer=0,frontier=0,count=0,drag=null,prevSafe=-1;
  const keys={left:false,right:false,brake:false};
  const sound=name=>o.onSound?.(name);
  const curve=d=>(sin(d*.019+p1)*.66+sin(d*.037+p2)*.34)*(.8+level(s)*.024);
- const info=()=>({speed:Math.round(speed*3.6),progress:endless?(s%500)/500:min(1,s/segment),hits,oil,parts,near,shield,distance:floor(s),zone:zoneOf(s)});
+ const info=()=>({speed:Math.round(speed*3.6),progress:endless?(s%500)/500:min(1,s/segment),hits,oil,parts,near,shield:armor+Number(shield),task:tour?{name:goals[job(s)],count:counters[job(s)],index:section(s)+1,stages}:null,distance:floor(s),zone:zoneOf(s)});
  function addRow(){
   const j=count++,r=k=>rand(70+j*23+k),lvl=level(frontier);
   frontier+=j===0?69:floor(53+r(1)*10-lvl*1.01);
   if(frontier>=segment-18)return;
+  const kind=job(frontier),row=kind<0?0:rows[kind]++;
   const blocked=j===0||j%3===0?0:(j%3===1?-1:1)*(rand(300+floor(j/3))>.5?-1:1);
   let safe=[-1,0,1].filter(a=>a!==blocked);
   let want=safe[floor(r(3)*2)];
@@ -271,10 +304,18 @@ function start(canvas,o={}){
   prevSafe=want;
   toBlock.forEach((line,k)=>{
    let type=j===0?'barrier':['truck','car','barrier','rocks','bus','blue'][floor(r(5+k)*6)];
+   if(kind===3)type='barrier';
+   if(kind===2)type=k?'truck':'bus';
+   if(kind===4)type=k?'car':'blue';
+   if(kind===1)type=k?'barrier':'rocks';
    const mobile=['truck','car','bus','blue'].includes(type);
    objects.push({at:frontier,line,type,mobile,ratio:mobile?.68+r(7+k)*.15:1,phase:r(10+k)*6.28,amplitude:mobile?.055+lvl*.007:0});
   });
   let loot=endless?(j%5===0?'oil':j%5===3?'parts':''):(j===0||j===5+floor(rand(995)*2)?'oil':j===2+floor(rand(993)*2)?'parts':'');
+  if(tour){
+   loot=row%2===0?items[kind]:'';
+   if(row===3&&kind>=2)loot=kind===2?'parts':'oil';
+  }
   if(loot)objects.push({at:frontier,line:want,type:loot,loot:true,ratio:1,amplitude:0,phase:0});
  }
  function sky(z){
@@ -625,7 +666,8 @@ function start(canvas,o={}){
  function popup(text,color){fx.push({time:t,text,x:W*.5+x*lane*.57,color})}
  function hit(){
   if(hard>0)return;
-  if(endless&&shield){
+  if(armor){armor--;wardFx=1;shake=.42;hard=.88;popup('护板抵挡','#a6fff2');sound('near');return}
+  if(shield){
    shield=false;wardFx=1;shake=.42;hard=.88;popup('护盾抵挡','#a6fff2');sound('near');return;
   }
   hits++;flashing=.9;shake=1;hard=.82;speed=max(8,speed*.56);
@@ -655,16 +697,19 @@ function start(canvas,o={}){
    if(e.loot){
     if(gap<.52){
      e.gone=true;
+     if(e.type==='limit'&&speed*3.6>60.49){popup('超速 · 提前刹车','#ffbb78');continue}
      if(e.type==='oil'){
       oil++;
       if(endless&&oil%4===0&&!shield){shield=true;popup('获得护盾','#a7fff0')}
       else popup(endless?'集油 '+(oil%4||4)+'/4':'燃油 +1','#ffdc73');
-     }else{
+     }else if(e.type==='parts'){
       parts++;
       if(endless&&parts%3===0&&hits>0){hits--;popup('修复 +1','#95f6d6')}
       else popup(endless?'零件 '+(parts%3||3)+'/3':'零件 +1','#95f6d6');
      }
-     sound(e.type);
+     if(tour&&counters[job(e.at)]===1&&e.type===items[job(e.at)])fx=fx.filter(f=>f.time!==t);
+     award(e);
+     sound(['oil','parts'].includes(e.type)?e.type:'switch');
     }
    }else{
     const width=e.type==='truck'||e.type==='bus'?.63:e.type==='car'||e.type==='blue'?.56:.61;
@@ -683,7 +728,7 @@ function start(canvas,o={}){
    paint();
    if(t-lastHud>=.07||s>=segment||hits>=hp){lastHud=t;o.onHud?.(info())}
    if(s>=segment||hits>=hp){
-    const result={hits,oil,parts,near,distance:floor(s)};
+    const result={hits,oil,parts,near,medals,distance:floor(s)};
     destroy();o.onFinish?.(result);return;
    }
   }else last=0;
