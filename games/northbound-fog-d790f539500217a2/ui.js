@@ -55,12 +55,49 @@ road:'<path d="M2 7l10-4 8 4 10-4v22l-10 4-8-4-10 4z" fill="#ffe7ae"/><path d="M
 function sprite(k){return '<svg class="mark" viewBox="0 0 32 32" fill="#173331" stroke="#172d2b" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round">'+marks[k]+'</svg>'}
 function stats(){return '<div class="strip">'+['fuel','hp','parts','time'].map(k=>'<span class="'+(S[k]<=({fuel:6,hp:6,parts:0,time:4})[k]?'low':'')+'">'+sprite(k)+'<em>'+names[k]+'</em><strong>'+S[k]+'</strong></span>').join('')+'</div>'}
 function header(){let z=zone(S);return '<header class="roadtop">'+btn('journal','<span class="shield">'+pad(S.i+1)+'</span><strong>'+regions[z]+'</strong>','loc')+toolsHTML()+'</header>'}
+let event=null;
+const cupKey=K+'.sprint.', cupTime=t=>Math.floor(t/60)+':'+String((t%60).toFixed(1)).padStart(4,'0');
+function resultAt(id){
+ try{const v=obj(get(cupKey+id));if(Number.isFinite(v?.time)&&v.time>0&&Number.isSafeInteger(v?.points)&&[1,2,3].includes(v.stars))return v}catch{}
+ return {stars:0,points:0,time:0}
+}
+function cupBoard(z){
+ close();event=null;home=true;
+ if(!Number.isInteger(z))z=Math.floor(Math.min(71,Math.max(0,+get(cupKey+'cursor')||0))/6);
+ const area=(z+12)%12;
+ const races=Array.from({length:6},(_,i)=>Drive.course(area*6+i));
+ const total=Array.from({length:72},(_,i)=>resultAt(i).stars).reduce((a,b)=>a+b,0);
+ root.className='screen contest';root.innerHTML=picture(area,'legphoto','<div class="row backline">'+metal('home','left','返回封面')+'<b>公路拉力赛</b><span>★ '+total+'/216</span></div><div class="areapick">'+metal('area:'+(area-1),'left','上一地区')+'<div><small>第 '+pad(area+1)+' 站 / 12</small><h2>'+regions[area]+'</h2></div>'+metal('area:'+(area+1),'right','下一地区')+'</div>')+
+ '<div class="timetable">'+races.map(c=>{
+  const v=resultAt(c.id);
+  return btn('brief:'+c.id,'<i>'+pad(c.id+1)+'</i><b>'+c.name+'</b><span>'+(v.time?cupTime(v.time):(c.meters/1000).toFixed(2)+' km')+'</span><strong>'+'★'.repeat(v.stars)+'☆'.repeat(3-v.stars)+'</strong>'+ico('right'),'heat')
+ }).join('')+'<div class="row legend"><span>完赛 ★　达标 ★　达标且零碰撞 ★</span></div></div>';
+}
+function brief(id){
+ const e=Drive.course(id),v=resultAt(id);
+ panel(regions[e.z]+' · '+e.name,'<p>'+e.help+'</p><p>跑完 '+e.meters+' 米，争取 '+e.goal+' 分。拾取扳手可修车，贴车险避能蓄能。'+(v.time?'<br>个人最快 '+cupTime(v.time)+'　最高 '+v.points+' 分':'')+'</p>'+btn('enter:'+id,'发车 '+ico('arrow'),'primary wide'))
+}
+function podium(run){
+ const e=event,id=e.id,old=resultAt(id),met=run.points>=e.goal;
+ const stars=run.finished?1+Number(met)+Number(met&&!run.impacts):0;
+ const nextId=(id+1)%72;
+ if(stars){
+  put(cupKey+id,JSON.stringify({stars:Math.max(old.stars,stars),points:Math.max(old.points,run.points),time:old.time?Math.min(old.time,run.time):run.time}));
+  put(cupKey+'cursor',String(nextId))
+ }
+ const all=Array.from({length:72},(_,i)=>resultAt(i).stars).every(Boolean);
+ root.className='screen arcadeend';root.innerHTML=picture(e.z,'endingpic','<div class="cap">'+regions[e.z]+'　/　'+e.name+'　'+pad(id+1)+'</div>')+
+ '<article class="letter end"><div class="eyebrow">'+(stars?'★'.repeat(stars)+'☆'.repeat(3-stars):'车辆受损')+'</div><h2>'+(stars?(all?'全赛程完赛':met?'目标达成':'冲过终点'):'挑战中断')+'</h2><p>'+run.distance+' m　'+cupTime(run.time)+'　得分 '+run.points+' / '+e.goal+'<br>险避 '+run.near+'　冲刺 '+run.bursts+'　碰撞 '+run.impacts+'</p></article>'+
+ '<div class="choices">'+(stars?btn('brief:'+nextId,'下一场 · '+Drive.course(nextId).name,'primary wide'):'')+btn('enter:'+id,'重跑本场',(stars?'flat':'primary')+' wide')+btn('area:'+e.z,'返回赛程','flat wide')+'</div>'
+}
+
 function startPage(){
  let resume=S&&S.stage!=='end',best=+get(bestKey)||0;
  let label=resume?'继续远行':S?'查看结局':'开始远行';
  return '<section class="front"><h1 class="wordmark">雾线以北</h1><div class="soot"></div><div class="swoop"></div><div class="launch">'+
  btn('arcade',sprite('drive')+'<b>无尽驾驶</b><span class="checker"></span><i class="chevs"></i>','rally')+
  btn(resume?'resume':S?'resume':'new',sprite('road')+'<b>'+label+'</b><small>'+(S?pad(S.i+1)+' / 96':'96 段公路')+'</small>','tour')+
+ btn('cup','<span class="checker"></span><b>公路拉力赛</b><small>72 场</small>','tour league')+
  '<div class="quick">'+btn('guide',ico('book')+'手册')+'<i>'+(best?'纪录 '+best+' m':'')+'</i>'+btn('menu',ico('menu')+'选项')+'</div></div></section>'
 }
 function radioBar(label){return '<div class="radio"><span class="live"></span><b>'+label+'</b><i></i><small>FM '+(86.7+zone(S)*1.4).toFixed(1)+'</small></div>'}
@@ -77,7 +114,7 @@ function gauge(){
  return '<div class="gauge"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="55" fill="#152e30" stroke="#070f10" stroke-width="3"/><circle cx="60" cy="60" r="52" fill="none" stroke="#ae946a" stroke-width="1"/>'+ticks+'<g id="needle"><path d="M60 10 55 25 65 25Z" fill="#ff6338"/></g></svg><b id="speed">0</b><em>km/h</em></div>'
 }
 function cockpit(endless){
- return '<div class="world"><canvas id="roadway" aria-label="驾驶公路"></canvas><div class="racehud">'+gauge()+'<div class="ribbon"><div class="mile"><b id="rplace">'+(endless?'无尽驾驶':regions[zone(S)])+'</b><small id="dist">0 m</small></div><div id="progress"><i></i></div><div id="task"></div></div>'+metal('pause','pause','暂停')+'</div><div id="jump"></div><div class="meters"><span id="life"></span><span id="loot"></span></div></div><div class="pedals"><button data-key="left" aria-label="向左"><i></i></button><button data-key="brake" aria-label="刹车"><i></i><b>刹车</b></button><button data-key="right" aria-label="向右"><i></i></button></div>';
+ return '<div class="world"><canvas id="roadway" aria-label="驾驶公路"></canvas><div class="racehud">'+gauge()+'<div class="ribbon"><div class="mile"><b id="rplace">'+(event?regions[event.z]:endless?'无尽驾驶':regions[zone(S)])+'</b><small id="dist">0 m</small></div><div id="progress"><i></i></div><div id="task"></div></div>'+metal('pause','pause','暂停')+'</div><div id="jump"></div><div class="meters"><span id="life"></span><span id="loot"></span></div></div><div class="pedals"><button data-key="left" aria-label="向左"><i></i></button><button data-key="brake" aria-label="刹车"><i></i><b>刹车</b></button><button data-key="boost" aria-label="加速"><i></i><b>加速</b><em></em></button><button data-key="right" aria-label="向右"><i></i></button></div>';
 }
 function cargoPage(){
  const c=Fog.bag(S),ids=S.bag,e=story(S),reply=e.choices[S.choices[S.i]][1];
@@ -121,7 +158,7 @@ function workshop(){
 }
 function ending(){
  let won=S.relays.length===12;
- return picture(won?15:zone(S),'endingpic','<div class="cap">NO. '+pad(S.i+1)+'　/　'+regions[zone(S)]+'</div>')+'<article class="letter end"><div class="eyebrow">'+(won?'驶向北岸':'旅途暂歇')+'</div><h2>'+S.end+'</h2><p>'+S.why+'</p>'+lamps()+'<div class="summary"><b>'+((S.odo||0)/1000).toFixed(1)+' km</b><b>人情 '+S.trust+'</b><b>记录 '+S.signal+'</b></div></article><div class="choices">'+btn('journal','回看沿途手记','flat wide')+btn(won?'again':'rewind',won?'再走一条路':'回到本章起点','primary wide')+btn('home','返回封面','flat wide')+'</div>'
+ return picture(won?15:zone(S),'endingpic','<div class="cap">NO. '+pad(S.i+1)+'　/　'+regions[zone(S)]+'</div>')+'<article class="letter end"><div class="eyebrow">'+(won?'驶向北岸':'旅途暂歇')+'</div><h2>'+S.end+'</h2><p>'+S.why+'</p>'+lamps()+'<div class="summary"><b>'+((S.odo||0)/1000).toFixed(1)+' km</b><b>人情 '+S.trust+'</b><b>记录 '+S.signal+'</b></div></article><div class="choices">'+'<div class="row actions">'+btn('journal','沿途手记','flat')+(won?btn('again','再走一条路','flat'):'')+'</div>'+btn(won?'cup':'rewind',won?'继续挑战拉力赛':'回到本章起点','primary wide')+btn('home','返回封面','flat wide')+'</div>'
 }
 function render(){
  if(driver)return;
@@ -142,51 +179,78 @@ function play(op,a){
 }
 
 function settings(){
- panel('行车菜单','<div class="menulist">'+(S&&!home?btn('journal',ico('book')+'旅途手记')+btn('home',ico('map')+'返回封面'):'')+btn('sound',ico(muted?'off':'sound')+(muted?'开启音效':'关闭音效'))+btn('length',get(K+'.short')==='1'?'远行里程 · 短途　切换长途':'远行里程 · 长途　切换短途')+btn('export','导出存档','',!S)+(get(K+'.before1.1')?btn('prior','导出升级前的旧档'):'')+btn('import','导入存档')+(S?btn('reset','重新出发','danger'):'')+'</div><p class="small">'+(memory?'无法写入本地，请及时导出。':'自动保存至当前设备和浏览器。')+'主备入口不互通，切换前导出，在新入口导入。驾车中途退出会从本段起点重开。</p><footer>雾线以北　·　v1.1.0</footer>')
+ panel('行车菜单','<div class="menulist">'+(S&&!home?btn('journal',ico('book')+'旅途手记')+btn('home',ico('map')+'返回封面'):'')+btn('sound',ico(muted?'off':'sound')+(muted?'开启音效':'关闭音效'))+btn('length',get(K+'.short')==='1'?'远行里程 · 短途　切换长途':'远行里程 · 长途　切换短途')+btn('export','导出存档','',!S)+(get(K+'.before1.1')?btn('prior','导出升级前的旧档'):'')+btn('import','导入存档')+(S?btn('reset','重新出发','danger'):'')+'</div><p class="small">'+(memory?'无法写入本地，请及时导出。':'自动保存至当前设备和浏览器。')+'主备入口不互通，切换前导出，在新入口导入。驾车中途退出会从本段起点重开。</p><footer>雾线以北　·　v1.2.0</footer>')
 }
 function guide(){
- panel('公路手册','<h3>驾驶房车</h3><p>按住左右键转向，或在路面左右拖动。无尽模式每 3 件修 1 点，每 4 油得一层护盾，最多一层。遇到急弯和车流，按住刹车减速。电脑可用方向键或 A、D 转向，空格刹车。撞击会伤车，贴近擦过可累计险避。单段车损不超过 2 得一星，无损再得一星，拾取两件补给或险避两次再得一星。</p><h3>远行</h3><p>直接上路。长途首段练习，第二段有三组任务，往后每段五组。捡到两个同类油桶或扳手可加盾，收电讯加记录，接邮件加人情。看见 60 标志，提前刹车并压过标志，成功两次加余时。任务错过也能继续。选项里可换成短途，下一段生效。</p><h3>随车背包</h3><p>停车后自动搭配免额外油耗的物资，点一下装入或卸下。超过免耗载重后每 3 kg 多耗 1 油，不足 3 kg 也按 3 kg 算。上限 14 kg。需要维修时可用车上 1 零件换 3 车况。每三段消耗 1 余时，缺油可花 3 余时呼救。</p><h3>白灯渡口</h3><p>车况或余时归零，旅程就会中断。单段碰撞损耗达到 5 会因拖车再扣 2 余时。每到一座中继站，旋转导线点亮所有接头。北段第 7 至 10 章接通四灯，人情达到 185 且记录达到 190，有机会带全队一起过海。</p>'+btn('close','记住了','primary wide'))
+ panel('公路手册','<h3>驾驶房车</h3><p>按住左右键转向，或在路面左右拖动。无尽模式每 3 件修 1 点，每 4 油得一层护盾，最多一层。遇到急弯和车流，按住刹车减速。电脑可用方向键或 A、D 转向，空格刹车。撞击会伤车，贴近擦过可累计险避。单段车损不超过 2 得一星，无损再得一星，拾取两件补给或险避两次再得一星。</p><h3>加速与拉力赛</h3><p>蓄满后点加速，或按 W、Shift、↑，冲刺 3.2 秒。刹车立即中断。险避和拾取会补能。拉力赛每站六场，可任意选。完赛一星，达标两星，达标且零碰撞三星。连续四次得分补盾，捡扳手修车。星星和最快时间单独保存在此浏览器，远行导出不包含赛事成绩。</p><h3>远行</h3><p>直接上路。长途首段练习，第二段有三组任务，往后每段五组。捡到两个同类油桶或扳手可加盾，收电讯加记录，接邮件加人情。看见 60 标志，提前刹车并压过标志，成功两次加余时。任务错过也能继续。选项里可换成短途，下一段生效。</p><h3>随车背包</h3><p>停车后自动搭配免额外油耗的物资，点一下装入或卸下。超过免耗载重后每 3 kg 多耗 1 油，不足 3 kg 也按 3 kg 算。上限 14 kg。需要维修时可用车上 1 零件换 3 车况。每三段消耗 1 余时，缺油可花 3 余时呼救。</p><h3>白灯渡口</h3><p>车况或余时归零，旅程就会中断。单段碰撞损耗达到 5 会因拖车再扣 2 余时。每到一座中继站，旋转导线点亮所有接头。北段第 7 至 10 章接通四灯，人情达到 185 且记录达到 190，有机会带全队一起过海。</p>'+btn('close','记住了','primary wide'))
 }
 function journal(){
  panel('旅途手记','<p>已驶过 '+((S.odo||0)/1000).toFixed(1)+' 公里　险避 '+(S.near||0)+' 次<br>驾驶星章 '+(S.stars||[]).reduce((a,b)=>a+b,0)+' / 288　人情 '+S.trust+'　电台记录 '+S.signal+'　修车 '+S.repairs+' 次</p>'+lamps()+'<div class="roadlist">'+regions.map((z,i)=>'<div class="'+(zone(S)===i?'now':zone(S)>i?'passed':'')+'">'+pad(i+1)+'　'+z+'</div>').join('')+'</div><h3>一路上的人</h3>'+(S.choices.map((a,i)=>{let e=Fog.stories[i];return '<details><summary>'+pad(i+1)+'　'+e.title+' · '+e.who+'</summary><p>'+e.choices[a][0]+'。'+e.choices[a][1]+'</p></details>'}).reverse().join('')||'<p>旅程刚刚开始。沿路收到的回音会留在这里。</p>'))
 }
 function pause(){
  if(!driver||paused||conflict)return;driver.pause(true);paused=true;
- panel('靠边停车','<p>按住左右键转向，或在路面拖动。刹车减速避开路障，收集沿路补给。'+(arcade?'无尽模式每捡 3 件修 1 点车况，每捡 4 油获得一层护盾。':S.direct&&S.expedition?'每组完成两次可领奖励。限速区要减到 60 以下再压过标志。错过任务仍能继续。':'')+'</p>'+btn('unpause','继续驾驶','primary wide')+btn('quit',arcade?'结束挑战，返回封面':'返回封面，下次从本段起点开始','wide soft'),true)
+ panel('靠边停车','<p>点加速或按 W 冲刺，刹车中断。险避和拾取能加快蓄能。'+(event?event.help:arcade?'无尽模式每捡 3 件修 1 点车况，每捡 4 油获得一层护盾。':S.direct&&S.expedition?'每组完成两次可领奖励。限速区要减到 60 以下再压过标志。错过任务仍能继续。':'')+'</p>'+btn('unpause','继续驾驶','primary wide')+btn('quit',event?'退出本场，返回赛程':arcade?'结束挑战，返回封面':'返回封面，下次从本段起点开始','wide soft'),true)
 }
 function destroy(){driver?.destroy();driver=null;paused=false}
 function complete(run){
  destroy();close();if(conflict)return;
  const {hits,oil,parts,near,distance}=run;
+ if(event){podium(run);return}
  if(!arcade){play('park',[hits,oil,parts,near,distance,...(S.direct?[run.medals]:[])].map(Math.round));return}
  let prev=Number(get(bestKey))||0;if(distance>prev)put(bestKey,''+distance);
  root.className='screen arcadeend';root.innerHTML=picture(14,'endingpic','<div class="cap">无尽驾驶　/　旅程结束</div>')+'<article class="letter end"><div class="eyebrow">'+(distance>prev?'新的里程纪录':'本次里程')+'</div><h2>'+distance+' m</h2><p>最佳里程　'+Math.max(prev,distance)+' 米<br>险避 '+near+'　拾油 '+oil+'　零件 '+parts+'</p></article><div class="choices">'+btn('arcade','再跑一趟','primary wide')+btn('home','回到封面','flat wide')+'</div>';
 }
-function race(endless){
- destroy();close();arcade=endless;let hp=endless?8:S.hp;
+function race(endless,trial=null){
+ event=trial;
+ destroy();close();arcade=endless;let hp=event?12:endless?8:S.hp;
  root.className='screen racing';root.innerHTML=cockpit(endless);
-const speed=$('#speed'),dist=$('#dist'),life=$('#life'),loot=$('#loot'),bar=$('#progress i'),place=$('#rplace'),jump=$('#jump');
- let nt,warned=false;function flash(t){jump.textContent=t;jump.classList.remove('flash');void jump.offsetWidth;jump.classList.add('flash');clearTimeout(nt);nt=setTimeout(()=>jump.classList.remove('flash'),1400)}
- const io={seed:endless?rand():S.seed,i:endless?0:S.i,weather:endless?0:weather(S),route:endless?[]:S.route,endless,hp,expedition:!endless&&S.direct&&S.expedition,armor:!endless&&S.direct?S.up[1]:0,
+ const speed=$('#speed'),dist=$('#dist'),life=$('#life'),loot=$('#loot'),bar=$('#progress i'),place=$('#rplace'),jump=$('#jump');
+ const boost=$('[data-key=boost]'),task=$('#task'),gauge=$('#needle');
+ const putText=(node,v)=>{v=String(v);if(node.textContent!==v)node.textContent=v};
+ life.innerHTML=sprite('hp')+'<b></b><i></i><em></em>';
+ loot.innerHTML=event?'<b></b><span></span>':sprite('fuel')+'<b></b>'+sprite('parts')+'<b></b><span></span>';
+ const health=life.querySelector('b'),battery=life.querySelector('i'),guard=life.querySelector('em'),tally=loot.querySelectorAll('b'),near=loot.querySelector('span');
+ const fill=boost.querySelector('em'),cap=boost.querySelector('b');
+ let nt,warned=false;function flash(t){jump.textContent=t;jump.classList.add('flash');clearTimeout(nt);nt=setTimeout(()=>jump.classList.remove('flash'),1550)}
+ const io={seed:event?event.seed:endless?rand():S.seed,i:event?event.z*8:endless?0:S.i,weather:event?event.weather:endless?0:weather(S),route:event||endless?[]:S.route,endless,hp,cup:event,expedition:!event&&!endless&&S.direct&&S.expedition,armor:!event&&!endless&&S.direct?S.up[1]:0,
  onFinish:run=>{clearTimeout(nt);complete(run)},
  onHud:x=>{
- if(!endless&&!warned&&x.hits>=5){warned=true;flash('拖车耽搁　余时 −2')}const healthy=Math.max(0,hp-x.hits),low=healthy<=3;
- if(x.task){
- const a=x.task,el=$('#task'),done=a.count>=2;
- el.textContent=a.index+'/'+a.stages+'　'+a.name+' '+(done?'✓':a.count+'/2');
- el.classList.toggle('done',done)
- }
- speed.textContent=Math.round(x.speed);$('#needle').setAttribute('transform','rotate('+(-125+Math.min(x.speed,140)*250/140)+' 60 60)');
- dist.textContent=String(Math.round(x.distance)).padStart(5,'0')+' m';life.innerHTML=sprite('hp')+'<b>'+healthy+'</b><i style="--pct:'+healthy/hp*100+'%"></i>'+(x.shield?'<em>盾'+(x.shield>1?x.shield:'')+'</em>':'');
- life.classList.toggle('red',low);loot.innerHTML=sprite('fuel')+x.oil+sprite('parts')+x.parts+'<span>险避 '+x.near+'</span>';
- bar.style.width=100*x.progress+'%';if(endless)place.textContent=regions[x.zone||0]},
+  if(!endless&&!event&&!warned&&x.hits>=5){warned=true;flash('拖车耽搁　余时 −2')}
+  const healthy=Math.max(0,hp-x.hits);
+  if(event){
+   putText(task,x.taskLabel+'　'+x.points+'/'+event.goal);task.classList.toggle('done',x.points>=event.goal);
+   putText(tally[0],cupTime(x.clock));putText(near,'险避 '+x.near);
+  }else{
+   if(x.task){
+    const a=x.task,done=a.count>=2;
+    putText(task,a.index+'/'+a.stages+'　'+a.name+' '+(done?'✓':a.count+'/2'));
+    task.classList.toggle('done',done)
+   }
+   putText(tally[0],x.oil);putText(tally[1],x.parts);putText(near,'险避 '+x.near);
+  }
+  if(speed.textContent!==String(x.speed)){
+   putText(speed,x.speed);gauge.setAttribute('transform','rotate('+(-125+Math.min(x.speed,165)*250/165)+' 60 60)')
+  }
+  putText(dist,String(Math.round(x.distance)).padStart(5,'0')+' m');
+  if(health.textContent!==String(healthy)){
+   putText(health,healthy);battery.style.setProperty('--pct',healthy/hp*100+'%');life.classList.toggle('red',healthy<=3)
+  }
+  putText(guard,x.shield?'盾'+(x.shield>1?x.shield:''):'');
+  bar.style.transform='scaleX('+x.progress+')';
+  if(endless)putText(place,regions[x.zone||0]);
+  boost.classList.toggle('active',x.turbo>0);boost.classList.toggle('ready',x.charge>=100);
+  fill.style.transform='scaleX('+(x.turbo?x.turbo/3.2:x.charge/100)+')';
+  putText(cap,x.turbo?'冲刺':x.charge>=100?'加速':Math.floor(x.charge)+'%')
+ },
+
 onSound:k=>beep(k)
  };
  driver=Drive.start($('#roadway'),io);
  document.querySelectorAll('[data-key]').forEach(b=>{
  const ctl=(v,e)=>{e.preventDefault();if(!driver)return;b.classList.toggle('down',v);driver.control(b.dataset.key,v)};
+ b.onclick=e=>{if(!e.detail&&driver&&b.dataset.key==='boost'){driver.control('boost',true);driver.control('boost',false)}};
  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);ctl(true,e)};b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>ctl(false,e);
- });flash(endless||!S.i?'按住左右转向 · 刹车避让':'第 '+pad(S.i+1)+' 段　'+Fog.climates[weather(S)])
+ });flash(event?event.name+' · 争取 '+event.goal+' 分':endless||!S.i?'按住左右转向 · 刹车避让':'第 '+pad(S.i+1)+' 段　'+Fog.climates[weather(S)])
 }
 function begin(){if(!check())return;S=Fog.fresh(rand());home=false;close();persist();render()}
 function action(k){
@@ -200,10 +264,15 @@ function action(k){
  case 'resume':home=false;render();break;
  case 'length':put(K+'.short',get(K+'.short')==='1'?'0':'1');settings();break;
  case 'rewind':S=Fog.replay(S.seed,S.log.slice(0,S.checkpoint));persist();render();break;
+ case 'cup':cupBoard();break;
+ case 'area':cupBoard(i);break;
+ case 'brief':brief(i);break;
+ case 'enter':put(cupKey+'cursor',String(i));race(false,Drive.course(i));break;
  case 'arcade':race(true);break;
  case 'pause':pause();break;
  case 'unpause':close();paused=false;driver?.pause(false);break;
- case 'quit':destroy();case 'home':close();home=true;render();break;
+ case 'quit':destroy();if(event){cupBoard(event.z);break}
+ case 'home':close();event=null;home=true;render();break;
  case 'guide':guide();break;
  case 'menu':settings();break;
  case 'sound':muted=!muted;put(K+'.mute',muted?'1':'0');beep('switch');settings();break;
