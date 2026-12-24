@@ -7,7 +7,7 @@ const DATA = (() => {
 const meta = {
   title: "冲超",
   sub: "一支县城球队的十年",
-  version: "1.1.0",
+  version: "1.2.0",
   place: "中冠 · 中乙 · 中甲 · 中超 · 亚冠",
   intro: [
     "二零二六年春天，你回到县城。",

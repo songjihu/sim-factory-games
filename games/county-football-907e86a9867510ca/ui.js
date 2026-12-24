@@ -5,12 +5,16 @@ let s,page='title',modal='',slot,idx,nodes=[],step=0,timer,flash,out,warning='',
 try{known=localStorage.getItem(C.key)}catch{warning='本机存储不可用，请及时导出'}
 function stale(){
  try{if(known!==localStorage.getItem(C.key))locked=true}catch{}
- if(locked){clearInterval(timer);app.innerHTML=`<section class="sheet"><h2>另一页更新了存档</h2>已暂停写入。刷新后可读取最新进度。${btn('reload','刷新读取','go')}</section>`}
+ if(locked){BROADCAST.stop();app.innerHTML=`<section class="sheet"><h2>另一页更新了存档</h2>已暂停写入。刷新后可读取最新进度。${btn('reload','刷新读取','go')}</section>`}
  return locked
 }
 window.addEventListener('storage',ev=>{if(ev.key===C.key||ev.key===null)stale()})
 function save(){
  if(stale())return
+ if(known&&!known.includes('"tvVersion"')){
+  try{if(!localStorage.getItem(C.key+"-pre120"))localStorage.setItem(C.key+"-pre120",known)}catch{}
+ }
+ s.tvVersion="1.2.0"
  if(E.save(s)){known=JSON.stringify(s);warning=''}else warning='自动保存失败，请到存档页导出'
 }
 function toast(text){clearTimeout(flash);$('#toast').textContent=text;$('#toast').className='on';flash=setTimeout(()=>$('#toast').className='',2100)}
@@ -25,7 +29,7 @@ const phase=()=>s.phase==='ended'?'ending':s.phase==='seasonEnd'?'season':'home'
 const pos={GK:'门将',DF:'后卫',MF:'中场',FW:'前锋'}
 function title(){
  const has=!!E.load()
- return `<div class="cover"><div class="mast"><b>县城足球经理</b><span>2026 — 2035</span></div>
+ return `<div class="cover"><div class="mast"><b>县城足球经理　·　3D 比赛日</b><span>2026 — 2035</span></div>
  <div class="headline"><h1>冲超</h1><h2>一支县城球队的十年</h2></div>
  <div class="intro"><div class="kicker">中冠　/　中乙　/　中甲　/　中超</div>
  <p>县体育场的草皮补了又补。老板只留下一句话，<br>“踢进中乙，我再撑一年。”</p>
@@ -67,33 +71,21 @@ function pitch(){
 }
 function prep(){
  const f=s.fx[idx],a=E.scout(s,f),h=E.myRating(s),o=f.oppR||E.clubRating(s,f.home===s.club?f.away:f.home),err=E.lineupCheck(s)
- return head(esc(f.label),'home',btn('auto','自动排阵','glass'))+`<main class="prep">
+ return head(esc(f.label),'home',btn('assistant','一键备战','glass'))+`<main class="prep">
  ${duel(f,'VS')}<small>${D.weathers[f.weather].name}　·　判罚${D.refs[f.ref].name}　·　${f.neutral?'中立场地':f.home===s.club?'我方主场':'我方客场'}　·　平均体能 ${a.fit}</small>
  <section class="brief"><b>${a.name}</b>　${a.note}<div>${a.hit?'已针对部署':'调整战术可克制'}　进攻 ${a.att>=0?'+':''}${a.att}　防守 ${a.def>=0?'+':''}${a.def}${a.tired?' · 体力不支':''}${a.rain?' · 积水':''}</div></section>
  <div class="tactics">${[['formation',D.formations],['mentality',D.mentalities],['press',D.presses],['tempo',D.tempos]].map(([k,opts])=>`<select aria-label="${k}" data-set="${k}">${Object.entries(opts).map(([v,l])=>`<option value="${v}" ${s.tac[k]===v?'selected':''}>${l.name||v}</option>`).join('')}</select>`).join('')}</div>
  ${pitch()}
  <div class="rating">${['att','mid','def'].map((k,i)=>`<span>${['攻','中','守'][i]}　<b>${num(h[k]+(a[k]||0))}</b> / ${num(o[k])}</span>`).join('')}</div>
  <small>我方 / 对手　·　点球衣换人　·　${err||'高位逼抢更耗体能'}</small>
- ${btn('kick','开球　→','go','',!!err)}</main>`
-}
-function live(){
- const f=s.fx[idx],n=nodes[step-1],ht=n.type==='ht',end=n.type==='ft'
- return `<main class="live"><div class="broadcast"><em>${ht?'中场休息':end?'全场结束':'● 现场速报'}</em>${esc(f.label)}　${n.min}′</div>
- ${duel(f,`${n.hs} : ${n.as}`)}
- ${art(ht?'talk':'save')}
- <div id="feed">${nodes.slice(0,step).reverse().map(n=>`<div class="play ${n.type}"><b>${n.min}′</b><span>${n.type==='goal'?'进球　':''}${esc(n.text)}</span></div>`).join('')}</div>
- ${ht?`<section class="orders"><h3>下半场指令 <small>首发平均体能 ${E.scout(s,f).fit}</small></h3>${btn('order','全力抢攻　机会大增，防线前移，体能 −7','','push')}${btn('order','保持部署　延续上半场的攻守节奏','','stay')}${btn('order','收缩防守　双方机会减少，节省 3 点体能','','hold')}</section>`:end?btn('after','查看战报　→','go'):btn('skip',f.done?'直接看终场':'直接到中场','glass')}</main>`
-}
-function play(){
- clearInterval(timer);step=1;page='live';render()
- timer=setInterval(()=>{step++;render();if(step>=nodes.length)clearInterval(timer)},1530)
+ ${btn('kick','3D 开球　→','go','',!!err)}</main>`
 }
 function after(){
  const f=s.fx[idx],r=f.res,t=r.stats
  return head('赛后战报','home','<small>全场结束</small>')+`<main class="result">${art('crowd')}${duel(f,r.hg+' : '+r.ag)}
  <h2>${f.myG===f.oppG?'平局':f.myG>f.oppG?'胜利':'失利'}${f.comp!=='league'?(f.myG===f.oppG?' · 点球决胜':'')+(f.winner===s.club?(['足协杯 · 决赛','亚冠·决赛'].includes(f.label)?' · 夺冠':' · 晋级'):' · 出局'):''}</h2>
  ${box('技术统计　<small>主队 / 客队</small>',[['控球率',t.poss,100-t.poss],['射门',t.shotsH,t.shotsA],['射正',t.sotH,t.sotA],['吃牌',t.cardsH,t.cardsA]].map(([l,a,b])=>`<div class="metric">${a}<span>${l}</span>${b}</div><div class="meter"><i style="width:${100*a/(a+b||1)}%"></i></div>`).join(''))}
- <div class="details">${f.gate?'主场 '+f.gate.attend+' 人　门票 +'+cash(f.gate.money):''}${f.inj?'　伤停 '+esc(f.inj.join('、')):''}<br>${esc(s.lastDeal||'')} ${r.nodes.filter(n=>n.type==='goal').map(n=>`<p>${n.min}′　${esc(n.text)}</p>`).join('')}</div>${btn('home','回到俱乐部　→','go')}</main>`
+ <div class="details">指挥 ${f.manual||0} 次 · 额外体能消耗 ${f.cost||0}<br>${f.gate?'主场 '+f.gate.attend+' 人　门票 +'+cash(f.gate.money):''}${f.inj?'　伤停 '+esc(f.inj.join('、')):''}<br>${esc(s.lastDeal||'')} ${r.nodes.filter(n=>n.type==='goal').map(n=>`<p>${n.min}′　${esc(n.text)}</p>`).join('')}</div><div class="actions">${btn('replay3','精彩回看','glass')}${btn('home','回到俱乐部　→','go')}</div></main>`
 }
 function audit(list){return list.map(([label,ok,n])=>row(`<em class="${ok?'ok':'bad'}">${ok?'通过':'未过'}</em>　${esc(label)}`,esc(n))).join('')}
 function standings(list){
@@ -124,7 +116,7 @@ function eventPage(){
 const roster=p=>`<div class="person"><b>${pos[p.pos]}　${esc(p.nm)}　${E.ovr(p)}</b><small>${p.age}岁 · 潜力${p.pot} · 体${num(p.fit)} · 周薪${p.wg}万${p.fr?' · 外援':''}${p.loan?' · 借调':p.yh?' · 青训':''}${p.inj?' · 伤'+p.inj+'周':p.sus?' · 停赛':''}</small></div>`
 function panel(k){
  if(k==='store')return ['存档管理',`<p>进度自动保存在此设备的当前浏览器。主备入口、不同浏览器和主屏幕应用可能各自独立，切换或清理数据前先导出，再到新入口导入。</p>${btn('export','导出存档','go')}${btn('load','导入存档')}${btn('backTitle','返回首页')}${btn('wipe','删除此档','bad')}`]
- if(k==='rules')return ['带队指南',`<p>十年，从中冠带到中超，争取亚冠。每年 32 周，前 30 周踢双循环联赛，胜 3 分，平 1 分。末两名降级，中冠除外。足协杯六轮和亚冠四轮都是淘汰赛，打平由点球决胜。</p><h3>一周怎么过</h3><p>点草坪选训练，看台管财政，办公楼看周报。待办和比赛先后不限。每五轮可签一次目标，失约会影响信任和士气。周末结算训练和工资，每四周收补贴与赞助。</p><h3>临场指挥</h3><p>按情报调整战术，橙色球衣表示疲劳。点球衣换同位置替补。高位逼抢很费体能，平均不足 80 时防守减 8。大雨慢传进攻减 6。中场抢攻提高双方得分机会，收缩则降低。训练在周末生效。</p><h3>升级条件</h3><p>前二还要通过五项准入，否则第三名递补。中乙、中甲、中超分别需要 8 千、1.5 万、3 万座位。连续欠薪 16 周解散。中超前二或足协杯冠军可进下季亚冠。规则为游戏简化设定。</p>`]
+ if(k==='rules')return ['带队指南',`<p>十年，从中冠带到中超，争取亚冠。每年 32 周，前 30 周踢双循环联赛，胜 3 分，平 1 分。末两名降级，中冠除外。足协杯六轮和亚冠四轮都是淘汰赛，打平由点球决胜。</p><h3>一周怎么过</h3><p>点草坪选训练，看台管财政，办公楼看周报。待办和比赛先后不限。每五轮可签一次目标，失约会影响信任和士气。周末结算训练和工资，每四周收补贴与赞助。</p><h3>临场指挥</h3><p>按情报调整战术，橙色球衣表示疲劳。点球衣换同位置替补。高位逼抢很费体能，平均不足 80 时防守减 8。大雨慢传进攻减 6。赛前点“一键备战”可自动排阵并匹配对手。3D 比赛分十二个转播回合，六次关键球可以点一个方案，超时助教自动选择。数字越高越有利，“后续”影响下一回合。中超和亚冠的对手反击更坚决，冲刺耗体能，重复路线会被识破。开场有三次冲刺，中场补两次，上限四次。冲刺用尽后继续强打效果下降。可切镜头、暂停、倍速或跳过，回看不改变结果。中场抢攻提高双方得分机会，收缩则降低。训练在周末生效。</p><h3>升级条件</h3><p>前二还要通过五项准入，否则第三名递补。中乙、中甲、中超分别需要 8 千、1.5 万、3 万座位。连续欠薪 16 周解散。中超前二或足协杯冠军可进下季亚冠。规则为游戏简化设定。</p>`]
  if(k==='swap'){
  const cur=player(s.lineup[slot])
  return ['调整'+pos[cur.pos],`<h3>首发</h3>${roster(cur)}<h3>替补</h3>`+sq().filter(p=>!s.lineup.includes(p.id)&&p.pos===cur.pos).map(p=>btn('sub',roster(p),'choice',p.id,p.inj||p.sus)).join('')+'<small>伤停人员不可用。外援和青年名额超限时自动修正。</small>']
@@ -155,7 +147,7 @@ function panel(k){
 }
 function render(){
  if(locked)return
- let html=({title,clubs,home,prep,live,after,season,ending,event:eventPage})[page]()
+ let html=({title,clubs,home,prep,after,season,ending,event:eventPage})[page]()
  if(modal){const [name,body]=panel(modal);html+=`<div class="shade"><section class="dialog"><header>${name}${btn('close','完成','glass')}</header><article>${body}</article></section></div>`}
  app.innerHTML=html+(warning?`<aside>${warning}</aside>`:'')
 }
@@ -201,11 +193,19 @@ app.onclick=ev=>{
  case 'event':out=null;page='event';break
  case 'pick':out=E.chooseEvent(s,s.evWeek[0].id,+v);dirty=true;break
  case 'prep':idx=+v;page='prep';break
- case 'kick':nodes=E.preview(s,idx);return play()
- case 'skip':clearInterval(timer);step=nodes.length;break
- case 'order':{s.fx[idx].order=v;let res=E.playFixture(s,idx);save();nodes=res.nodes;step=nodes.findIndex(n=>n.type==='ht')+2;page='live';clearInterval(timer);timer=setInterval(()=>{step++;render();if(step>=nodes.length)clearInterval(timer)},1530);break}
+ case 'kick':
+ case 'replay3':
+   if(a==='kick'&&E.lineupCheck(s))return toast(E.lineupCheck(s))
+   return BROADCAST.start(s,idx,{save,guard:stale,replay:a==='replay3',exit:()=>{page='after';render()}})
  case 'after':page='after';break
  case 'swap':slot=+v;modal='swap';break
+ case 'assistant':{
+   const f=s.fx[idx],r=E.scout(s,f)
+   const settings={formation:'4-2-3-1',press:r.fit>90&&f.ref!==2?'high':'mid',tempo:f.weather===3?'fast':'normal',mentality:'balanced'}
+   settings[r.key]=r.answer
+   for(const [k,value] of Object.entries(settings))E.setTactic(s,k,value)
+   E.autoLineup(s);dirty=true;toast('助教已针对对方打法调整首发和战术');break
+ }
  case 'auto':E.autoLineup(s);dirty=true;toast('已按体能、能力和出场名额排阵');break
  case 'sub':E.swapLineup(s,slot,v);modal='';dirty=true;toast(s.lineup.includes(v)?'已调整首发':'因名额限制自动修正');break
  case 'deal':s.deal=E.offers(s)[+v];modal='';dirty=true;break

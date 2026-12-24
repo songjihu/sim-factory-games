@@ -6,6 +6,7 @@ const ENGINE = (() => {
 "use strict";
 
 const D = (typeof DATA !== "undefined") ? DATA : require("./data.js");
+const TV=typeof MATCHDAY!=="undefined"?MATCHDAY:require("./duels.js");
 const EVB = (typeof EVENTS !== "undefined") ? EVENTS : require("./events.js");
 
 const CFG = {
@@ -296,6 +297,7 @@ function valid(s) {
       if(!s.teams[x.id]||!Array.isArray(s.squads[x.id])||s.squads[x.id].length<11)return "缺失阵容";
       for(const p of s.squads[x.id])if(!POS.includes(p.pos)||!p.st||p.a.length!==8||!p.a.every(Number.isFinite)||![p.age,p.wg,p.fit,p.inj,p.mor,p.val].every(Number.isFinite))return "球员数据错误";
     }
+    if(s.fx.some(f=>f.tv&&(!Array.isArray(f.calls)||f.calls.length>12||f.calls.some(x=>x!=null&&x!==0&&x!==1))))return "比赛指令错误";
     if(s.evWeek.some(x=>!Array.isArray(x.opts)||!x.opts.length)||s.market.some(p=>!Number.isFinite(p.fee)||!Array.isArray(p.a))||s.pending.some(x=>!Number.isInteger(x.due)))return "无效操作记录";
     if(s.phase==="week"&&(s.week<30&&!s.fx.some(x=>x.comp==="league")||new Set(s.lineup).size!==11||s.lineup.length!==11||s.lineup.some(id=>!findPlayer(s,id))||s.fx.some(f=>!D.weathers[f.weather]||!D.refs[f.ref]||f.done&&!f.res)))return "比赛数据错误";
     if(s.phase==="seasonEnd"&&!s.seasonReport?.admission?.items)return "缺少赛季报告";
@@ -762,7 +764,8 @@ function playFixture(s, idx) {
   else opp = clubRating(s, isHome ? fx.away : fx.home);
   const H = isHome ? me : opp;
   const A = isHome ? opp : me;
-  const sim = simDetail(s, H, A, fx);
+  const sim = fx.tv ? TV.run(s,H,A,fx,xgOf(s,H,A,fx)) : simDetail(s, H, A, fx);
+  if(fx.tv){fx.manual=sim.manual;fx.cost=sim.cost;rand(s);}
   fx.done = true;
   fx.res = { hg: sim.hg, ag: sim.ag, nodes: sim.nodes, stats: sim.stats, scorers: sim.scorers };
 
@@ -797,7 +800,7 @@ function playFixture(s, idx) {
   const myScorers = isHome ? sim.scorers.h : sim.scorers.a;
   const myCards = isHome ? sim.cards.h : sim.cards.a;
   const myInj = sim.injuries.filter(x => x.side === (isHome ? "h" : "a"));
-  const fat = 12 + (fx.order==="push"?7:fx.order==="hold"?-3:0) + (s.tac.press === "high" ? 10 : s.tac.press==="low"?-3:0) + (s.tac.tempo === "fast" ? 3 : 0);
+  const fat = 12 +(sim.cost||0)+ (fx.order==="push"?7:fx.order==="hold"?-3:0) + (s.tac.press === "high" ? 10 : s.tac.press==="low"?-3:0) + (s.tac.tempo === "fast" ? 3 : 0);
   s.lineup.forEach(id => {
     const p = findPlayer(s, id);
     if (!p) return;
@@ -1422,7 +1425,14 @@ function preview(s,i){
  const sim=simDetail({...s},home?me:opp,home?opp:me,fx);
  return sim.nodes.slice(0,sim.nodes.findIndex(n=>n.type==="ht")+1);
 }
-const API = { preview,scout,offers,
+function forecast(s,i){
+ const f=s.fx[i],home=f.home===s.club,r=myRating(s),p=scout(s,f)
+ r.att+=p.att;r.def+=p.def
+ const o=f.oppR||clubRating(s,home?f.away:f.home)
+ const H=home?r:o,A=home?o:r
+ return TV.run(s,H,A,f,xgOf(s,H,A,f))
+}
+const API = { forecast,preview,scout,offers,
   CFG, D, rand, rngOf, ovr, effOvr, wageFor, valueFor, attrName,
   newGame, valid, save, load, wipe, freshSeed,
   mySquad, findPlayer, clubOf, tierOf, idsOfTier, myRank, standings,
